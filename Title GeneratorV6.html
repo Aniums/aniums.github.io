@@ -69,6 +69,9 @@
         .net-status { display: flex; align-items: center; gap: 5px; font-size: 9px; font-weight: bold; text-transform: uppercase; color: var(--page-text-muted); opacity: 0.8; }
         .net-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--template-green); }
         .net-status.offline .net-dot { background: var(--delete-red); }
+        .dev-btn { padding: 3px 10px; font-size: 10px; font-weight: bold; cursor: pointer; border: 1px solid var(--page-border); background: transparent; color: var(--page-text-muted); border-radius: 4px; text-transform: uppercase; }
+        .dev-panel { display: none; margin-bottom: 4px; padding-top: 2px; }
+        .dev-panel .dev-note { font-size: 9px; color: var(--page-text-muted); opacity: 0.7; text-transform: none; font-weight: normal; }
         .settings-menu { position: absolute; top: 60px; right: 40px; width: 260px; background: var(--box-bg); border: 1px solid var(--page-border); border-radius: 12px; padding: 15px; display: none; z-index: 1100; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
         .settings-menu.open { display: block; }
         .setting-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: bold; text-transform: uppercase; color: var(--page-text-muted); margin-bottom: 12px; }
@@ -308,6 +311,11 @@
     <div class="setting-row"><span>Colored Slot Pills</span><input type="checkbox" id="kidsToggle" onchange="applySettings()"></div>
     <div class="setting-row"><span>Rounder Slot Pills</span><input type="checkbox" id="roundToggle" onchange="applySettings()"></div>
     <div class="setting-row"><span>Slot Animations</span><input type="checkbox" id="animToggle" checked onchange="applySettings()"></div>
+    <div class="setting-row"><span>Dev</span><button class="dev-btn" id="devBtn" onclick="openDev()">Open</button></div>
+    <div class="dev-panel" id="devPanel">
+        <div class="setting-row"><span>Users online</span><span id="devCount">-</span></div>
+        <div class="dev-note">Includes you. Updates every few seconds.</div>
+    </div>
     <hr style="opacity: 0.1; margin: 10px 0;">
     <button class="reset-btn" onclick="clearAllLocalData()">RESET ALL DATA</button>
 </div>
@@ -921,6 +929,75 @@
                 .catch(() => {});
         }
     })();
+</script>
+
+<script>
+    // Dev: live user count. Needs PRESENCE_URL filled in (Firebase Realtime Database URL).
+    const PRESENCE_URL = 'https://generator-ee296-default-rtdb.europe-west1.firebasedatabase.app';   // e.g. 'https://your-project-default-rtdb.europe-west1.firebasedatabase.app'
+    const DEV_PASSWORD = 'Meow';
+    const PRESENCE_BEAT = 30000;     // each open page checks in every 30s
+    const PRESENCE_TTL = 90000;      // counted as online if seen within 90s
+    const PRESENCE_PRUNE = 600000;   // entries older than 10 min get cleaned up
+    let devUnlocked = false;
+
+    const presenceBase = PRESENCE_URL.replace(/\/+$/, '');
+    const presenceId = (function () {
+        let id = null;
+        try { id = localStorage.getItem('presence-id'); } catch (e) {}
+        if (!id) {
+            id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+            try { localStorage.setItem('presence-id', id); } catch (e) {}
+        }
+        return id;
+    })();
+
+    function presenceBeat() {
+        if (!presenceBase || !navigator.onLine) return;
+        fetch(`${presenceBase}/presence/${presenceId}.json`, { method: 'PUT', body: JSON.stringify({ t: Date.now() }) }).catch(() => {});
+    }
+    presenceBeat();
+    setInterval(presenceBeat, PRESENCE_BEAT);
+
+    async function refreshDevCount() {
+        const out = document.getElementById('devCount');
+        if (!presenceBase) { out.textContent = 'not set up'; return; }
+        try {
+            const res = await fetch(`${presenceBase}/presence.json`, { cache: 'no-store' });
+            if (!res.ok) throw new Error('bad response');
+            const data = (await res.json()) || {};
+            const now = Date.now(), stale = {};
+            let n = 0;
+            for (const [id, v] of Object.entries(data)) {
+                const age = now - ((v && v.t) || 0);
+                if (age < PRESENCE_TTL) n++;
+                else if (age > PRESENCE_PRUNE) stale[id] = null;
+            }
+            out.textContent = n;
+            if (Object.keys(stale).length) fetch(`${presenceBase}/presence.json`, { method: 'PATCH', body: JSON.stringify(stale) }).catch(() => {});
+        } catch (e) {
+            out.textContent = navigator.onLine ? 'unavailable' : 'offline';
+        }
+    }
+
+    function openDev() {
+        const panel = document.getElementById('devPanel');
+        const btn = document.getElementById('devBtn');
+        if (!devUnlocked) {
+            const pw = prompt('Password');
+            if (pw === null) return;
+            if (pw !== DEV_PASSWORD) { alert('Wrong password'); return; }
+            devUnlocked = true;
+        }
+        const show = panel.style.display !== 'block';
+        panel.style.display = show ? 'block' : 'none';
+        btn.textContent = show ? 'Hide' : 'Open';
+        if (show) refreshDevCount();
+    }
+
+    setInterval(() => {
+        if (devUnlocked && document.getElementById('devPanel').style.display === 'block' &&
+            document.getElementById('settingsMenu').classList.contains('open')) refreshDevCount();
+    }, 5000);
 </script>
 </body>
 </html>
