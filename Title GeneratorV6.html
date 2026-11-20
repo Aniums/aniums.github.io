@@ -65,7 +65,10 @@
         .nav-item.active::before { content: ''; position: absolute; bottom: 0; width: 20px; height: 20px; left: -20px; box-shadow: 10px 10px 0 0 var(--box-bg); border-bottom-right-radius: 15px; }
         .nav-item.active::after { content: ''; position: absolute; bottom: 0; width: 20px; height: 20px; right: -20px; box-shadow: -10px 10px 0 0 var(--box-bg); border-bottom-left-radius: 15px; }
 
-        .nav-right { position: absolute; right: 30px; bottom: 15px; }
+        .nav-right { position: absolute; right: 30px; bottom: 15px; display: flex; align-items: center; gap: 14px; }
+        .net-status { display: flex; align-items: center; gap: 5px; font-size: 9px; font-weight: bold; text-transform: uppercase; color: var(--page-text-muted); opacity: 0.8; }
+        .net-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--template-green); }
+        .net-status.offline .net-dot { background: var(--delete-red); }
         .settings-menu { position: absolute; top: 60px; right: 40px; width: 260px; background: var(--box-bg); border: 1px solid var(--page-border); border-radius: 12px; padding: 15px; display: none; z-index: 1100; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
         .settings-menu.open { display: block; }
         .setting-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: bold; text-transform: uppercase; color: var(--page-text-muted); margin-bottom: 12px; }
@@ -295,6 +298,7 @@
         <a id="nav-mail" class="nav-item" onmouseenter="handleNavInteraction('mail', this)" onclick="showView('mail', this)">Mail Templates</a>
     </div>
     <div class="nav-right">
+        <div class="net-status" id="netStatus" title="Online"><span class="net-dot"></span><span id="netLabel">Online</span></div>
         <div class="settings-trigger" style="cursor:pointer; font-size: 20px;" onclick="toggleSettings()">⚙️</div>
     </div>
 </nav>
@@ -892,6 +896,31 @@
         applySettings();
         checkUpdates();
     };
+</script>
+
+<script>
+    // Offline support: online/offline indicator + service worker registration
+    (function () {
+        const box = document.getElementById('netStatus');
+        const label = document.getElementById('netLabel');
+        function updateNetStatus() {
+            const on = navigator.onLine;
+            box.classList.toggle('offline', !on);
+            label.textContent = on ? 'Online' : 'Offline';
+            box.title = on ? 'Online' : 'Offline - running from cached copy';
+        }
+        window.addEventListener('online', updateNetStatus);
+        window.addEventListener('offline', updateNetStatus);
+        updateNetStatus();
+
+        if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+            navigator.serviceWorker.register('sw.js')
+                .then(() => navigator.serviceWorker.ready)
+                .then(() => caches.open('sequence-pro-v1'))
+                .then(cache => cache.add(new Request(location.href.split('#')[0], { cache: 'reload' })))
+                .catch(() => {});
+        }
+    })();
 </script>
 </body>
 </html>
