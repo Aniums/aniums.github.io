@@ -288,13 +288,9 @@
         }
     </style>
 </head>
-<body class="theme-default">
+<body class="theme-dark">
 
 <nav class="navbar">
-    <div class="hover-toggle-container">
-        <input type="checkbox" id="hoverToggle" onchange="saveHoverPreference()">
-        <label for="hoverToggle">Hover Selection</label>
-    </div>
     <div class="nav-links">
         <a id="nav-generator" class="nav-item active" onmouseenter="handleNavInteraction('generator', this)" onclick="showView('generator', this)">Case Title</a>
         <a id="nav-elevation" class="nav-item" onmouseenter="handleNavInteraction('elevation', this)" onclick="showView('elevation', this)">Elevation Generator</a>
@@ -308,10 +304,13 @@
 
 <div class="settings-menu" id="settingsMenu">
     <div class="setting-row"><span>Theme</span><select id="themeSelect" onchange="changeTheme(this.value)"><option value="theme-default">Light</option><option value="theme-dark">Dark</option></select></div>
-    <div class="setting-row"><span>Colored Slot Pills</span><input type="checkbox" id="kidsToggle" onchange="applySettings()"></div>
+    <div class="setting-row"><span>Colored Slot Pills</span><input type="checkbox" id="kidsToggle" checked onchange="applySettings()"></div>
     <div class="setting-row"><span>Rounder Slot Pills</span><input type="checkbox" id="roundToggle" onchange="applySettings()"></div>
     <div class="setting-row"><span>Slot Animations</span><input type="checkbox" id="animToggle" checked onchange="applySettings()"></div>
-    <div class="setting-row"><span>Dev</span><button class="dev-btn" id="devBtn" onclick="openDev()">Open</button></div>
+    <div class="setting-row"><span>Hover Selection</span><input type="checkbox" id="hoverToggle" onchange="saveHoverPreference()"></div>
+    <div class="setting-row"><span>Keep Screen On</span><input type="checkbox" id="awakeToggle" checked onchange="setKeepAwake(this.checked)"></div>
+    <div class="setting-row"><span>Enforce PREDIAGVAS Rule</span><input type="checkbox" id="ruleToggle" checked onchange="localStorage.setItem('rule-prediagvas', this.checked)"></div>
+    <div class="setting-row"><span>UwU</span><button class="dev-btn" id="devBtn" style="opacity:0" onclick="openDev()">Open</button></div>
     <div class="dev-panel" id="devPanel">
         <div class="setting-row"><span>Users online</span><span id="devCount">-</span></div>
         <div class="dev-note">Includes you. Updates every few seconds.</div>
@@ -465,14 +464,14 @@
     const machines = {
         case: {
             containerId: 'caseContainer', statusId: 'case-status', 
-            data: [['', 'PREDIAGVAS'], ['VAS'], ['AT', 'DE', 'CH'], ['Tel', 'Mail', 'Queue'], ['12H CTR', '16H CTF', '2BD', '2BD CTR', '2BD FIX', '2H', '4H', '4H CTF', '4H CTR', '4H OnSite', '6H CTR', '8H CTR', '8H FIX', 'NBD', 'NBD FIX', 'NBD Exchange', 'NBD CTR', 'NDA', 'SBD', 'SBD FIX'], ['Supply', 'SW', 'BF-TPM', 'PM', 'PM-CSR', 'PM-HYD', 'PM-BF', 'BF'], ['PMPS', 'DMPS', 'SMPS'], ['Pure', 'Trust Case_CBA', 'Trust Case_Contract Extension', 'Trust Case_Onboarding']],
-            defaults: ["", "VAS", "DE", "Mail", "NBD", "BF-TPM", "DMPS", "Pure"], 
+            data: [['MWR', '', 'PREDIAGVAS'], ['VAS'], ['AT', 'DE', 'CH'], ['Tel', 'Mail', 'Queue'], ['12H CTR', '16H CTF', '2BD', '2BD CTR', '2BD FIX', '2H', '4H', '4H CTF', '4H CTR', '4H OnSite', '6H CTR', '8H CTR', '8H FIX', 'NBD', 'NBD FIX', 'NBD Exchange', 'NBD CTR', 'NDA', 'SBD', 'SBD FIX'], ['Supply', 'SW', 'BF-TPM', 'PM', 'PM-CSR', 'PM-HYD', 'PM-BF', 'BF'], ['PMPS', 'DMPS', 'SMPS'], ['Pure', 'Trust Case_CBA', 'Trust Case_Contract Extension', 'Trust Case_Onboarding']],
+            defaults: ["PREDIAGVAS", "VAS", "DE", "Mail", "NBD", "BF-TPM", "DMPS", "Pure"], 
             lists: [],
             formatter: (vals) => {
                 let segments = [];
                 
                 // First slot prefix logic
-                let prefix = vals[0] === 'PREDIAGVAS' ? 'PREDIAGVAS//' : '';
+                let prefix = vals[0] === 'PREDIAGVAS' ? 'PREDIAGVAS//' : (vals[0] === 'MWR' ? 'MWR//' : '');
 
                 // Base structure (Slots 2-7 comma separated)
                 segments.push(prefix + vals.slice(1, 7).join(',') + ',');
@@ -779,7 +778,7 @@
     function changeTheme(v) { localStorage.setItem('user-theme', v); applySettings(); }
 
     function applySettings() {
-        const theme = localStorage.getItem('user-theme') || 'theme-default', 
+        const theme = localStorage.getItem('user-theme') || 'theme-dark', 
               kids = document.getElementById('kidsToggle').checked, 
               round = document.getElementById('roundToggle').checked, 
               anims = document.getElementById('animToggle').checked;
@@ -790,13 +789,54 @@
     }
 
     function getKidsClass(col, rowIdx, mKey) {
+        // First Case Title slot: blank stays plain, PREDIAGVAS gets a green pill (independent of the default selection)
+        if (mKey === 'case' && col === 0) return rowIdx === 1 ? '' : (rowIdx === 0 ? 'row-red' : 'row-green');
         const m = machines[mKey], diff = rowIdx - m.data[col].indexOf(m.defaults[col]);
         if (diff === 0) return '';
         const colors = { '-2':'row-yellow', '-1':'row-cyan', '1':'row-orange', '2':'row-green', '3':'row-purple', '4':'row-red' };
         return colors[diff] || 'row-orange';
     }
 
+    function flashContainer(id) {
+        const el = document.getElementById(id);
+        el.classList.remove('sync-flash');
+        void el.offsetWidth;
+        el.classList.add('sync-flash');
+    }
+
+    function getSlotValue(key, col) {
+        const m = machines[key];
+        const idx = Math.abs(Math.round((parseInt(m.lists[col].style.top) || 0) / itemHeight));
+        return m.data[col][idx];
+    }
+
+    function setSlotValue(key, col, value) {
+        const m = machines[key], idx = m.data[col].indexOf(value);
+        if (idx < 0) return;
+        const list = m.lists[col];
+        list.style.transition = 'top 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)';
+        list.style.top = -(idx * itemHeight) + 'px';
+        updateActiveStyles(list);
+    }
+
+    // Case Title rules: PREDIAGVAS <-> DE + BF-TPM (both directions)
+    function checkCaseRules(col, val) {
+        if (!document.getElementById('ruleToggle').checked) return;
+        let changed = false;
+        if (col === 0 && val === 'PREDIAGVAS') {
+            if (getSlotValue('case', 2) !== 'DE') { setSlotValue('case', 2, 'DE'); changed = true; }
+            if (getSlotValue('case', 5) !== 'BF-TPM') { setSlotValue('case', 5, 'BF-TPM'); changed = true; }
+        } else if (col === 2 || col === 5) {
+            const bothSet = getSlotValue('case', 2) === 'DE' && getSlotValue('case', 5) === 'BF-TPM';
+            const prediagOn = getSlotValue('case', 0) === 'PREDIAGVAS';
+            if (bothSet && !prediagOn) { setSlotValue('case', 0, 'PREDIAGVAS'); changed = true; }
+            else if (!bothSet && prediagOn) { setSlotValue('case', 0, ''); changed = true; }
+        }
+        if (changed) flashContainer('caseContainer');
+    }
+
     function checkCoupling(key, col, val) {
+        if (key === 'case') { checkCaseRules(col, val); return; }
         if (key !== 'elevation' || col !== 0) return;
         const targetIdx = (val === 'AT') ? 1 : (val === 'DE') ? 0 : -1;
         if (targetIdx !== -1) {
@@ -822,7 +862,7 @@
             m.lists.push(list);
             data.forEach((text, rowIdx) => {
                 const item = document.createElement('div'); item.className = 'item ' + getKidsClass(col, rowIdx, key);
-                item.textContent = (key === 'case' && col === 7) ? (text === 'Pure' ? '//' : '// ' + text) : text;
+                item.textContent = (key === 'case' && col === 7) ? (text === 'Pure' ? '//' : '// ' + text) : (key === 'case' && col === 0 && text === '') ? '(Empty)' : text;
                 list.appendChild(item);
             });
             tumbler.appendChild(list); container.appendChild(tumbler);
@@ -893,14 +933,16 @@
     }
 
     window.onload = () => {
+        // One-time: colored slot pills became the default, so existing saved 'off' values are reset once
+        if (localStorage.getItem('defaults-v2') !== '1') { localStorage.setItem('kids-mode', 'true'); localStorage.setItem('defaults-v2', '1'); }
         initMachine('case');
         initMachine('elevation');
         MailManager.init();
         document.getElementById('hoverToggle').checked = localStorage.getItem('nav-hover-enabled') === 'true';
-        document.getElementById('kidsToggle').checked = localStorage.getItem('kids-mode') === 'true';
+        document.getElementById('kidsToggle').checked = localStorage.getItem('kids-mode') !== 'false';
         document.getElementById('roundToggle').checked = localStorage.getItem('round-slots') === 'true';
         document.getElementById('animToggle').checked = (localStorage.getItem('slot-anims') !== 'false');
-        document.getElementById('themeSelect').value = localStorage.getItem('user-theme') || 'theme-default';
+        document.getElementById('themeSelect').value = localStorage.getItem('user-theme') || 'theme-dark';
         applySettings();
         checkUpdates();
     };
@@ -998,6 +1040,49 @@
         if (devUnlocked && document.getElementById('devPanel').style.display === 'block' &&
             document.getElementById('settingsMenu').classList.contains('open')) refreshDevCount();
     }, 5000);
+
+</script>
+
+<script>
+    // Keep screen on (Screen Wake Lock API). Browsers release the lock whenever the tab is hidden,
+    // so it is re-requested automatically as soon as the tab is visible again.
+    let wakeLock = null, wakeLockPending = false;
+    const awakeToggle = document.getElementById('awakeToggle');
+
+    function keepAwakeWanted() { return localStorage.getItem('keep-awake') !== 'false'; }
+
+    async function acquireWakeLock() {
+        if (!('wakeLock' in navigator) || !keepAwakeWanted() || document.visibilityState !== 'visible' || wakeLock || wakeLockPending) return;
+        wakeLockPending = true;
+        try {
+            const lock = await navigator.wakeLock.request('screen');
+            if (!keepAwakeWanted()) { lock.release().catch(() => {}); }
+            else {
+                wakeLock = lock;
+                lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+            }
+        } catch (e) { wakeLock = null; }
+        wakeLockPending = false;
+    }
+
+    function setKeepAwake(on) {
+        localStorage.setItem('keep-awake', on);
+        if (on) acquireWakeLock();
+        else if (wakeLock) { const l = wakeLock; wakeLock = null; l.release().catch(() => {}); }
+    }
+
+    if ('wakeLock' in navigator) {
+        awakeToggle.checked = keepAwakeWanted();
+        document.addEventListener('visibilitychange', acquireWakeLock);
+        // Some browsers only allow the first request after a click or key press, so retry on interaction
+        ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, acquireWakeLock, { passive: true }));
+        acquireWakeLock();
+    } else {
+        awakeToggle.checked = false;
+        awakeToggle.disabled = true;
+        awakeToggle.parentElement.title = 'Not supported by this browser';
+        awakeToggle.parentElement.style.opacity = '0.5';
+    }
 </script>
 </body>
 </html>
